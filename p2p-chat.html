@@ -204,17 +204,6 @@
             line-height: 1.6;
         }
 
-        .code-box {
-            background: #f5f5f5;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            padding: 10px;
-            margin-top: 10px;
-            font-family: monospace;
-            font-size: 12px;
-            word-break: break-all;
-        }
-
         .mode-selector {
             background: #f5f5f5;
             padding: 20px;
@@ -249,6 +238,54 @@
         .mode-option p {
             font-size: 13px;
             color: #666;
+        }
+
+        .dialog-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .dialog-box {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        .dialog-header {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .dialog-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .copy-area {
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            word-break: break-all;
+            max-height: 150px;
+            overflow-y: auto;
         }
     </style>
 </head>
@@ -361,7 +398,57 @@
                 <button onclick="sendMessage()">Send</button>
             </div>
 
+            <div id="manualButtons" style="display: none; margin-top: 15px;">
+                <button onclick="showReceiveDialog()">📥 Receive Encrypted Message</button>
+            </div>
+
             <button onclick="disconnect()" style="margin-top: 15px; background: #dc3545;">Disconnect</button>
+        </div>
+
+        <!-- Receive Message Dialog -->
+        <div class="dialog-overlay" id="receiveDialog">
+            <div class="dialog-box">
+                <div class="dialog-header">📥 Receive Encrypted Message</div>
+                
+                <div class="info-box" style="margin-bottom: 20px;">
+                    Choose how to receive the encrypted message from your peer.
+                </div>
+
+                <div class="input-group">
+                    <label for="encryptedTextInput">Paste Encrypted Text:</label>
+                    <textarea id="encryptedTextInput" placeholder="Paste the encrypted message here..." style="min-height: 120px;"></textarea>
+                </div>
+
+                <div class="dialog-buttons">
+                    <button onclick="receiveFromPaste()">Decrypt from Text</button>
+                    <button onclick="receiveFromFile()">Load from File</button>
+                </div>
+
+                <button onclick="closeReceiveDialog()" style="margin-top: 10px; background: #999;">Cancel</button>
+            </div>
+        </div>
+
+        <!-- Send Message Dialog (for manual mode) -->
+        <div class="dialog-overlay" id="sendDialog">
+            <div class="dialog-box">
+                <div class="dialog-header">📤 Encrypted Message Ready</div>
+                
+                <div class="info-box" style="margin-bottom: 20px;">
+                    Your message has been encrypted. Copy the text below and send it to your peer via any secure channel.
+                </div>
+
+                <div class="input-group">
+                    <label>Encrypted Message:</label>
+                    <textarea id="encryptedOutput" readonly style="min-height: 150px;"></textarea>
+                </div>
+
+                <div class="dialog-buttons">
+                    <button onclick="copyEncryptedMessage()">📋 Copy to Clipboard</button>
+                    <button onclick="downloadEncryptedMessage()">💾 Download as File</button>
+                </div>
+
+                <button onclick="closeSendDialog()" style="margin-top: 10px;">Close</button>
+            </div>
         </div>
     </div>
 
@@ -371,7 +458,7 @@
         let dataChannel = null;
         let username = 'User';
         let encryptionKey = '';
-        let messageQueue = [];
+        let currentEncryptedMessage = '';
 
         function selectMode(newMode) {
             mode = newMode;
@@ -409,10 +496,11 @@
 
             document.getElementById('setupScreen').style.display = 'none';
             document.getElementById('chatScreen').style.display = 'block';
+            document.getElementById('manualButtons').style.display = 'block';
             document.getElementById('connectionMode').textContent = 'Manual encrypted mode - exchange messages via any secure channel';
             updateStatus('Manual Mode Active');
             
-            addSystemMessage('Manual chat started. Copy encrypted messages to send to your peer.');
+            addSystemMessage('Manual chat started. Messages will be encrypted and ready to send.');
         }
 
         async function encryptMessage(text, key) {
@@ -562,8 +650,7 @@
                     iceServers: [
                         { urls: 'stun:stun.freeswitch.org:3478' },
                         { urls: 'stun:stun.ekiga.net:3478' }
-                    ],
-                    iceTransportPolicy: 'relay' // Prefer relayed connections
+                    ]
                 };
             }
         }
@@ -620,23 +707,16 @@
             if (!message) return;
 
             if (mode === 'manual') {
-                const encrypted = await encryptMessage(JSON.stringify({
+                currentEncryptedMessage = await encryptMessage(JSON.stringify({
                     username: username,
                     message: message,
                     timestamp: Date.now()
                 }), encryptionKey);
                 
                 addMessage(username, message, true);
+                document.getElementById('encryptedOutput').value = currentEncryptedMessage;
+                document.getElementById('sendDialog').style.display = 'flex';
                 
-                const blob = new Blob([encrypted], { type: 'text/plain' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'encrypted-message.txt';
-                a.click();
-                URL.revokeObjectURL(url);
-                
-                addSystemMessage('Message encrypted and downloaded. Send the file to your peer.');
             } else if (dataChannel && dataChannel.readyState === 'open') {
                 const data = { username: username, message: message };
                 dataChannel.send(JSON.stringify(data));
@@ -652,22 +732,68 @@
             }
         }
 
-        async function receiveManualMessage() {
+        function showReceiveDialog() {
+            document.getElementById('receiveDialog').style.display = 'flex';
+            document.getElementById('encryptedTextInput').value = '';
+        }
+
+        function closeReceiveDialog() {
+            document.getElementById('receiveDialog').style.display = 'none';
+        }
+
+        function closeSendDialog() {
+            document.getElementById('sendDialog').style.display = 'none';
+        }
+
+        function copyEncryptedMessage() {
+            const textarea = document.getElementById('encryptedOutput');
+            textarea.select();
+            document.execCommand('copy');
+            alert('Encrypted message copied to clipboard!');
+        }
+
+        function downloadEncryptedMessage() {
+            const blob = new Blob([currentEncryptedMessage], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'encrypted-message.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+            addSystemMessage('Message downloaded. Send the file to your peer.');
+        }
+
+        async function receiveFromFile() {
             const input = document.createElement('input');
             input.type = 'file';
             input.accept = '.txt';
             input.onchange = async (e) => {
                 const file = e.target.files[0];
                 const text = await file.text();
-                try {
-                    const decrypted = await decryptMessage(text, encryptionKey);
-                    const data = JSON.parse(decrypted);
-                    addMessage(data.username, data.message, false);
-                } catch (err) {
-                    alert('Failed to decrypt message: ' + err.message);
-                }
+                await processEncryptedMessage(text);
+                closeReceiveDialog();
             };
             input.click();
+        }
+
+        async function receiveFromPaste() {
+            const text = document.getElementById('encryptedTextInput').value.trim();
+            if (!text) {
+                alert('Please paste an encrypted message');
+                return;
+            }
+            await processEncryptedMessage(text);
+            closeReceiveDialog();
+        }
+
+        async function processEncryptedMessage(encryptedText) {
+            try {
+                const decrypted = await decryptMessage(encryptedText, encryptionKey);
+                const data = JSON.parse(decrypted);
+                addMessage(data.username, data.message, false);
+            } catch (err) {
+                alert('Failed to decrypt message: ' + err.message);
+            }
         }
 
         function addMessage(user, msg, sent) {
@@ -708,25 +834,6 @@
             if (pc) pc.close();
             location.reload();
         }
-
-        // Add button to receive messages in manual mode
-        window.addEventListener('load', () => {
-            const chatScreen = document.getElementById('chatScreen');
-            const receiveBtn = document.createElement('button');
-            receiveBtn.textContent = 'Receive Encrypted Message';
-            receiveBtn.style.marginTop = '10px';
-            receiveBtn.onclick = receiveManualMessage;
-            receiveBtn.id = 'receiveBtn';
-            receiveBtn.style.display = 'none';
-            chatScreen.appendChild(receiveBtn);
-        });
-
-        // Show receive button in manual mode
-        const originalStartManual = startManualChat;
-        startManualChat = function() {
-            originalStartManual();
-            document.getElementById('receiveBtn').style.display = 'block';
-        };
     </script>
 </body>
 </html>
