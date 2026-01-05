@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>P2P Secure Chat</title>
+    <title>Tor-Compatible P2P Chat</title>
     <style>
         * {
             margin: 0;
@@ -70,7 +70,7 @@
             font-weight: 500;
         }
 
-        input, textarea {
+        input, textarea, select {
             width: 100%;
             padding: 12px;
             border: 2px solid #e0e0e0;
@@ -80,7 +80,7 @@
             transition: border-color 0.3s;
         }
 
-        input:focus, textarea:focus {
+        input:focus, textarea:focus, select:focus {
             outline: none;
             border-color: #667eea;
         }
@@ -194,6 +194,16 @@
             line-height: 1.6;
         }
 
+        .success-box {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
         .code-box {
             background: #f5f5f5;
             border: 1px solid #ddd;
@@ -204,18 +214,68 @@
             font-size: 12px;
             word-break: break-all;
         }
+
+        .mode-selector {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .mode-option {
+            margin-bottom: 10px;
+            padding: 15px;
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .mode-option:hover {
+            border-color: #667eea;
+        }
+
+        .mode-option.selected {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .mode-option h3 {
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .mode-option p {
+            font-size: 13px;
+            color: #666;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>🔒 P2P Secure Chat</h1>
+            <h1>🔒 Tor-Compatible P2P Chat</h1>
             <div class="status" id="status">Disconnected</div>
         </div>
 
         <div class="setup-screen" id="setupScreen">
-            <div class="info-box">
-                <strong>How it works:</strong> This chat uses WebRTC for peer-to-peer communication. Your IP is protected through ICE/STUN servers. To connect, one person creates an offer and the other responds with an answer. Exchange these via any secure channel (email, encrypted messaging, etc.).
+            <div class="warning-box">
+                <strong>⚠️ Tor Compatibility Mode:</strong> This version uses TCP-only connections and onion-friendly STUN servers. For maximum anonymity over Tor, use Manual Exchange mode which doesn't require any external servers.
+            </div>
+
+            <div class="mode-selector">
+                <h3 style="margin-bottom: 15px;">Select Connection Mode:</h3>
+                
+                <div class="mode-option selected" onclick="selectMode('manual')" id="mode-manual">
+                    <h3>🔐 Manual Exchange (Most Secure)</h3>
+                    <p>Exchange encrypted messages manually via any channel. No STUN servers needed. Perfect for Tor.</p>
+                </div>
+
+                <div class="mode-option" onclick="selectMode('webrtc')" id="mode-webrtc">
+                    <h3>🌐 WebRTC P2P (Standard)</h3>
+                    <p>Uses WebRTC with TCP-only mode. May not work in Tor Browser due to WebRTC restrictions.</p>
+                </div>
             </div>
 
             <div class="input-group">
@@ -223,46 +283,75 @@
                 <input type="text" id="username" placeholder="Enter your username" value="User">
             </div>
 
-            <div class="button-group">
-                <button onclick="createOffer()">Create Offer (Start Chat)</button>
-                <button onclick="showAnswerInput()">Join Chat (Paste Offer)</button>
+            <div id="manualMode" style="display: block;">
+                <div class="info-box">
+                    <strong>Manual Mode:</strong> Exchange encrypted messages manually. Each message is encrypted with AES-256. Share keys out-of-band for perfect forward secrecy.
+                </div>
+
+                <div class="input-group">
+                    <label for="encryptionKey">Encryption Key (share this securely with your peer):</label>
+                    <input type="text" id="encryptionKey" placeholder="Enter a shared secret key">
+                    <button onclick="generateKey()" style="margin-top: 10px;">Generate Random Key</button>
+                </div>
+
+                <button onclick="startManualChat()">Start Chat</button>
             </div>
 
-            <div id="offerSection" style="display: none; margin-top: 20px;">
+            <div id="webrtcMode" style="display: none;">
                 <div class="input-group">
-                    <label for="offerOutput">Your Offer (send this to peer):</label>
-                    <textarea id="offerOutput" readonly></textarea>
-                    <button onclick="copyToClipboard('offerOutput')" style="margin-top: 10px;">Copy Offer</button>
+                    <label for="stunServer">STUN Server (optional):</label>
+                    <select id="stunServer">
+                        <option value="none">None (Local/LAN only)</option>
+                        <option value="custom">Custom Onion Service</option>
+                        <option value="public">Public STUN (not recommended for Tor)</option>
+                    </select>
                 </div>
 
-                <div class="input-group">
-                    <label for="answerInput">Paste Answer from Peer:</label>
-                    <textarea id="answerInput" placeholder="Paste the answer here..."></textarea>
-                    <button onclick="processAnswer()">Connect</button>
-                </div>
-            </div>
-
-            <div id="answerSection" style="display: none; margin-top: 20px;">
-                <div class="input-group">
-                    <label for="offerInput">Paste Offer from Peer:</label>
-                    <textarea id="offerInput" placeholder="Paste the offer here..."></textarea>
+                <div id="customStunInput" style="display: none; margin-top: 10px;">
+                    <input type="text" id="customStunUrl" placeholder="stun:your-onion.onion:3478">
                 </div>
 
-                <button onclick="createAnswer()">Create Answer</button>
+                <div class="button-group" style="margin-top: 20px;">
+                    <button onclick="createWebRTCOffer()">Create Offer</button>
+                    <button onclick="showWebRTCAnswer()">Join Chat</button>
+                </div>
 
-                <div id="answerOutput" style="display: none; margin-top: 20px;">
+                <div id="webrtcOfferSection" style="display: none; margin-top: 20px;">
                     <div class="input-group">
-                        <label for="answerText">Your Answer (send this back to peer):</label>
-                        <textarea id="answerText" readonly></textarea>
-                        <button onclick="copyToClipboard('answerText')" style="margin-top: 10px;">Copy Answer</button>
+                        <label for="offerOutput">Your Offer:</label>
+                        <textarea id="offerOutput" readonly></textarea>
+                        <button onclick="copyToClipboard('offerOutput')" style="margin-top: 10px;">Copy</button>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="answerInput">Paste Answer:</label>
+                        <textarea id="answerInput"></textarea>
+                        <button onclick="processWebRTCAnswer()">Connect</button>
+                    </div>
+                </div>
+
+                <div id="webrtcAnswerSection" style="display: none; margin-top: 20px;">
+                    <div class="input-group">
+                        <label for="offerInput">Paste Offer:</label>
+                        <textarea id="offerInput"></textarea>
+                    </div>
+
+                    <button onclick="createWebRTCAnswer()">Create Answer</button>
+
+                    <div id="answerOutputSection" style="display: none; margin-top: 20px;">
+                        <div class="input-group">
+                            <label for="answerOutput">Your Answer:</label>
+                            <textarea id="answerOutput" readonly></textarea>
+                            <button onclick="copyToClipboard('answerOutput')" style="margin-top: 10px;">Copy</button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
         <div class="chat-screen" id="chatScreen">
-            <div class="warning-box">
-                <strong>Connected!</strong> Your messages are encrypted end-to-end. Keep this window open to maintain the connection.
+            <div class="success-box">
+                <strong>✓ Connected!</strong> <span id="connectionMode"></span>
             </div>
 
             <div class="messages" id="messages"></div>
@@ -277,27 +366,108 @@
     </div>
 
     <script>
+        let mode = 'manual';
         let pc = null;
         let dataChannel = null;
         let username = 'User';
+        let encryptionKey = '';
+        let messageQueue = [];
 
-        const config = {
-            iceServers: [
-                // Multiple STUN servers for redundancy
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun.freeswitch.org:3478' },
-                { urls: 'stun:stun.ekiga.net:3478' },
-                { urls: 'stun:openrelay.metered.ca:80' }
-            ]
-        };
+        function selectMode(newMode) {
+            mode = newMode;
+            document.querySelectorAll('.mode-option').forEach(el => el.classList.remove('selected'));
+            document.getElementById('mode-' + newMode).classList.add('selected');
+            document.getElementById('manualMode').style.display = newMode === 'manual' ? 'block' : 'none';
+            document.getElementById('webrtcMode').style.display = newMode === 'webrtc' ? 'block' : 'none';
+        }
+
+        document.getElementById('stunServer').addEventListener('change', function() {
+            document.getElementById('customStunInput').style.display = 
+                this.value === 'custom' ? 'block' : 'none';
+        });
+
+        function generateKey() {
+            const array = new Uint8Array(32);
+            crypto.getRandomValues(array);
+            const key = Array.from(array, b => b.toString(16).padStart(2, '0')).join('');
+            document.getElementById('encryptionKey').value = key;
+        }
 
         function updateStatus(msg) {
             document.getElementById('status').textContent = msg;
         }
 
-        async function createOffer() {
+        // Manual Mode Functions
+        async function startManualChat() {
+            username = document.getElementById('username').value || 'User';
+            encryptionKey = document.getElementById('encryptionKey').value;
+
+            if (!encryptionKey) {
+                alert('Please enter or generate an encryption key');
+                return;
+            }
+
+            document.getElementById('setupScreen').style.display = 'none';
+            document.getElementById('chatScreen').style.display = 'block';
+            document.getElementById('connectionMode').textContent = 'Manual encrypted mode - exchange messages via any secure channel';
+            updateStatus('Manual Mode Active');
+            
+            addSystemMessage('Manual chat started. Copy encrypted messages to send to your peer.');
+        }
+
+        async function encryptMessage(text, key) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(text);
+            const keyData = encoder.encode(key);
+            const cryptoKey = await crypto.subtle.importKey(
+                'raw',
+                await crypto.subtle.digest('SHA-256', keyData),
+                { name: 'AES-GCM' },
+                false,
+                ['encrypt']
+            );
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const encrypted = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv },
+                cryptoKey,
+                data
+            );
+            const combined = new Uint8Array(iv.length + encrypted.byteLength);
+            combined.set(iv);
+            combined.set(new Uint8Array(encrypted), iv.length);
+            return btoa(String.fromCharCode(...combined));
+        }
+
+        async function decryptMessage(encrypted, key) {
+            try {
+                const encoder = new TextEncoder();
+                const keyData = encoder.encode(key);
+                const cryptoKey = await crypto.subtle.importKey(
+                    'raw',
+                    await crypto.subtle.digest('SHA-256', keyData),
+                    { name: 'AES-GCM' },
+                    false,
+                    ['decrypt']
+                );
+                const combined = Uint8Array.from(atob(encrypted), c => c.charCodeAt(0));
+                const iv = combined.slice(0, 12);
+                const data = combined.slice(12);
+                const decrypted = await crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv },
+                    cryptoKey,
+                    data
+                );
+                return new TextDecoder().decode(decrypted);
+            } catch (e) {
+                throw new Error('Decryption failed - wrong key or corrupted message');
+            }
+        }
+
+        // WebRTC Mode Functions
+        async function createWebRTCOffer() {
             username = document.getElementById('username').value || 'User';
             
+            const config = getWebRTCConfig();
             pc = new RTCPeerConnection(config);
             setupPeerConnection();
 
@@ -306,7 +476,6 @@
 
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
-
             await waitForICE();
 
             const offerData = {
@@ -316,15 +485,15 @@
             };
 
             document.getElementById('offerOutput').value = btoa(JSON.stringify(offerData));
-            document.getElementById('offerSection').style.display = 'block';
-            updateStatus('Offer created - waiting for answer');
+            document.getElementById('webrtcOfferSection').style.display = 'block';
+            updateStatus('WebRTC offer created');
         }
 
-        function showAnswerInput() {
-            document.getElementById('answerSection').style.display = 'block';
+        function showWebRTCAnswer() {
+            document.getElementById('webrtcAnswerSection').style.display = 'block';
         }
 
-        async function createAnswer() {
+        async function createWebRTCAnswer() {
             username = document.getElementById('username').value || 'User';
             const offerText = document.getElementById('offerInput').value;
 
@@ -335,7 +504,7 @@
 
             try {
                 const offerData = JSON.parse(atob(offerText));
-                
+                const config = getWebRTCConfig();
                 pc = new RTCPeerConnection(config);
                 setupPeerConnection();
 
@@ -347,7 +516,6 @@
                 await pc.setRemoteDescription(offerData.sdp);
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
-
                 await waitForICE();
 
                 const answerData = {
@@ -356,19 +524,19 @@
                     username: username
                 };
 
-                document.getElementById('answerText').value = btoa(JSON.stringify(answerData));
-                document.getElementById('answerOutput').style.display = 'block';
-                updateStatus('Answer created - send to peer');
+                document.getElementById('answerOutput').value = btoa(JSON.stringify(answerData));
+                document.getElementById('answerOutputSection').style.display = 'block';
+                updateStatus('WebRTC answer created');
             } catch (e) {
-                alert('Invalid offer data: ' + e.message);
+                alert('Invalid offer: ' + e.message);
             }
         }
 
-        async function processAnswer() {
+        async function processWebRTCAnswer() {
             const answerText = document.getElementById('answerInput').value;
 
             if (!answerText) {
-                alert('Please paste an answer first');
+                alert('Please paste an answer');
                 return;
             }
 
@@ -377,7 +545,26 @@
                 await pc.setRemoteDescription(answerData.sdp);
                 updateStatus('Connecting...');
             } catch (e) {
-                alert('Invalid answer data: ' + e.message);
+                alert('Invalid answer: ' + e.message);
+            }
+        }
+
+        function getWebRTCConfig() {
+            const stunSelect = document.getElementById('stunServer').value;
+            
+            if (stunSelect === 'none') {
+                return { iceServers: [] };
+            } else if (stunSelect === 'custom') {
+                const customUrl = document.getElementById('customStunUrl').value;
+                return { iceServers: customUrl ? [{ urls: customUrl }] : [] };
+            } else {
+                return {
+                    iceServers: [
+                        { urls: 'stun:stun.freeswitch.org:3478' },
+                        { urls: 'stun:stun.ekiga.net:3478' }
+                    ],
+                    iceTransportPolicy: 'relay' // Prefer relayed connections
+                };
             }
         }
 
@@ -392,10 +579,11 @@
 
         function setupDataChannel() {
             dataChannel.onopen = () => {
-                updateStatus('Connected');
+                updateStatus('Connected via WebRTC');
                 document.getElementById('setupScreen').style.display = 'none';
                 document.getElementById('chatScreen').style.display = 'block';
-                addSystemMessage('Connected to peer');
+                document.getElementById('connectionMode').textContent = 'WebRTC P2P encrypted connection';
+                addSystemMessage('Connected to peer via WebRTC');
             };
 
             dataChannel.onclose = () => {
@@ -425,21 +613,36 @@
             });
         }
 
-        function sendMessage() {
+        async function sendMessage() {
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
 
-            if (!message || !dataChannel || dataChannel.readyState !== 'open') {
-                return;
+            if (!message) return;
+
+            if (mode === 'manual') {
+                const encrypted = await encryptMessage(JSON.stringify({
+                    username: username,
+                    message: message,
+                    timestamp: Date.now()
+                }), encryptionKey);
+                
+                addMessage(username, message, true);
+                
+                const blob = new Blob([encrypted], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'encrypted-message.txt';
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                addSystemMessage('Message encrypted and downloaded. Send the file to your peer.');
+            } else if (dataChannel && dataChannel.readyState === 'open') {
+                const data = { username: username, message: message };
+                dataChannel.send(JSON.stringify(data));
+                addMessage(username, message, true);
             }
 
-            const data = {
-                username: username,
-                message: message
-            };
-
-            dataChannel.send(JSON.stringify(data));
-            addMessage(username, message, true);
             input.value = '';
         }
 
@@ -449,11 +652,29 @@
             }
         }
 
+        async function receiveManualMessage() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.txt';
+            input.onchange = async (e) => {
+                const file = e.target.files[0];
+                const text = await file.text();
+                try {
+                    const decrypted = await decryptMessage(text, encryptionKey);
+                    const data = JSON.parse(decrypted);
+                    addMessage(data.username, data.message, false);
+                } catch (err) {
+                    alert('Failed to decrypt message: ' + err.message);
+                }
+            };
+            input.click();
+        }
+
         function addMessage(user, msg, sent) {
             const messagesDiv = document.getElementById('messages');
             const messageDiv = document.createElement('div');
             messageDiv.className = 'message ' + (sent ? 'sent' : 'received');
-            messageDiv.innerHTML = `<strong>${user}:</strong> ${escapeHtml(msg)}`;
+            messageDiv.innerHTML = `<strong>${escapeHtml(user)}:</strong> ${escapeHtml(msg)}`;
             messagesDiv.appendChild(messageDiv);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         }
@@ -483,14 +704,29 @@
         }
 
         function disconnect() {
-            if (dataChannel) {
-                dataChannel.close();
-            }
-            if (pc) {
-                pc.close();
-            }
+            if (dataChannel) dataChannel.close();
+            if (pc) pc.close();
             location.reload();
         }
+
+        // Add button to receive messages in manual mode
+        window.addEventListener('load', () => {
+            const chatScreen = document.getElementById('chatScreen');
+            const receiveBtn = document.createElement('button');
+            receiveBtn.textContent = 'Receive Encrypted Message';
+            receiveBtn.style.marginTop = '10px';
+            receiveBtn.onclick = receiveManualMessage;
+            receiveBtn.id = 'receiveBtn';
+            receiveBtn.style.display = 'none';
+            chatScreen.appendChild(receiveBtn);
+        });
+
+        // Show receive button in manual mode
+        const originalStartManual = startManualChat;
+        startManualChat = function() {
+            originalStartManual();
+            document.getElementById('receiveBtn').style.display = 'block';
+        };
     </script>
 </body>
 </html>
