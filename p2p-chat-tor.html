@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tor-Compatible P2P Chat</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 800px;
+            width: 100%;
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .header h1 { font-size: 24px; margin-bottom: 8px; }
+        .status { font-size: 14px; opacity: 0.9; }
+        .setup-screen, .chat-screen { padding: 30px; }
+        .setup-screen { display: block; }
+        .chat-screen { display: none; }
+        .input-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #333; font-weight: 500; }
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            width: 100%;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        button:active { transform: translateY(0); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .button-group { display: flex; gap: 10px; }
+        .button-group button { flex: 1; }
+        .messages {
+            height: 400px;
+            overflow-y: auto;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            background: #f9f9f9;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 10px 15px;
+            border-radius: 8px;
+            max-width: 70%;
+            word-wrap: break-word;
+        }
+        .message.sent {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-left: auto;
+            text-align: right;
+        }
+        .message.received {
+            background: white;
+            border: 2px solid #e0e0e0;
+            color: #333;
+        }
+        .message-input { display: flex; gap: 10px; }
+        .message-input input { flex: 1; }
+        .message-input button { width: auto; padding: 12px 30px; }
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .warning-box {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .success-box {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .mode-selector {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .mode-option {
+            margin-bottom: 10px;
+            padding: 15px;
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .mode-option:hover { border-color: #667eea; }
+        .mode-option.selected { border-color: #667eea; background: #f0f4ff; }
+        .mode-option h3 { color: #667eea; margin-bottom: 5px; }
+        .mode-option p { font-size: 13px; color: #666; }
+        .dialog-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .dialog-box {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .dialog-header {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        .dialog-buttons { display: flex; gap: 10px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔒 Tor-Compatible P2P Chat</h1>
+            <div class="status" id="status">Disconnected</div>
+        </div>
+
+        <div class="setup-screen" id="setupScreen">
+            <div class="warning-box">
+                <strong>Tor Compatibility:</strong> Use Manual Exchange mode for maximum anonymity over Tor. No STUN servers needed.
+            </div>
+
+            <div class="mode-selector">
+                <h3 style="margin-bottom: 15px;">Select Connection Mode:</h3>
+                <div class="mode-option selected" onclick="selectMode('manual')" id="mode-manual">
+                    <h3>🔐 Manual Exchange (Most Secure)</h3>
+                    <p>Exchange encrypted messages manually. Perfect for Tor.</p>
+                </div>
+                <div class="mode-option" onclick="selectMode('webrtc')" id="mode-webrtc">
+                    <h3>🌐 WebRTC P2P (Standard)</h3>
+                    <p>Direct peer-to-peer connection.</p>
+                </div>
+            </div>
+
+            <div class="input-group">
+                <label for="username">Your Username:</label>
+                <input type="text" id="username" placeholder="Enter your username" value="User">
+            </div>
+
+            <div id="manualMode">
+                <div class="info-box">
+                    <strong>Manual Mode:</strong> Messages encrypted with AES-256. Share key securely with your peer.
+                </div>
+                <div class="input-group">
+                    <label for="encryptionKey">Encryption Key:</label>
+                    <input type="text" id="encryptionKey" placeholder="Enter a shared secret key">
+                    <button onclick="generateKey()" style="margin-top: 10px;">Generate Random Key</button>
+                </div>
+                <button onclick="startManualChat()">Start Chat</button>
+            </div>
+
+            <div id="webrtcMode" style="display: none;">
+                <div class="input-group">
+                    <label for="stunServer">STUN Server:</label>
+                    <select id="stunServer">
+                        <option value="none">None (Local only)</option>
+                        <option value="custom">Custom</option>
+                        <option value="public">Public STUN</option>
+                    </select>
+                </div>
+                <div id="customStunInput" style="display: none; margin-top: 10px;">
+                    <input type="text" id="customStunUrl" placeholder="stun:server:3478">
+                </div>
+                <div class="button-group" style="margin-top: 20px;">
+                    <button onclick="createWebRTCOffer()">Create Offer</button>
+                    <button onclick="showWebRTCAnswer()">Join Chat</button>
+                </div>
+                <div id="webrtcOfferSection" style="display: none; margin-top: 20px;">
+                    <div class="input-group">
+                        <label for="offerOutput">Your Offer:</label>
+                        <textarea id="offerOutput" readonly></textarea>
+                        <div class="button-group" style="margin-top: 10px;">
+                            <button onclick="copyText('offerOutput')">Copy</button>
+                            <button onclick="downloadText('offerOutput', 'offer.txt')">Download</button>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="answerInput">Paste Answer:</label>
+                        <textarea id="answerInput"></textarea>
+                        <button onclick="processWebRTCAnswer()">Connect</button>
+                    </div>
+                </div>
+                <div id="webrtcAnswerSection" style="display: none; margin-top: 20px;">
+                    <div class="input-group">
+                        <label for="offerInput">Paste Offer:</label>
+                        <textarea id="offerInput"></textarea>
+                    </div>
+                    <button onclick="createWebRTCAnswer()">Create Answer</button>
+                    <div id="answerOutputSection" style="display: none; margin-top: 20px;">
+                        <div class="input-group">
+                            <label for="answerOutput">Your Answer:</label>
+                            <textarea id="answerOutput" readonly></textarea>
+                            <div class="button-group" style="margin-top: 10px;">
+                                <button onclick="copyText('answerOutput')">Copy</button>
+                                <button onclick="downloadText('answerOutput', 'answer.txt')">Download</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-screen" id="chatScreen">
+            <div class="success-box">
+                <strong>Connected!</strong> <span id="connectionMode"></span>
+            </div>
+            <div class="messages" id="messages"></div>
+            <div class="message-input">
+                <input type="text" id="messageInput" placeholder="Type a message..." onkeypress="handleKeyPress(event)">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+            <div id="manualButtons" style="display: none; margin-top: 15px;">
+                <div class="button-group">
+                    <button onclick="showReceiveDialog()">Receive Message</button>
+                    <button onclick="showImportDialog()" style="background: #2196F3;">Import History</button>
+                </div>
+                <div class="button-group" style="margin-top: 10px;">
+                    <button onclick="exportChatHistory()" style="background: #4caf50;">Export History</button>
+                    <button onclick="switchToWebRTC()" style="background: #ff9800;">Switch to WebRTC</button>
+                </div>
+            </div>
+            <div id="webrtcButtons" style="display: none; margin-top: 15px;">
+                <div class="button-group">
+                    <button onclick="exportChatHistory()" style="background: #4caf50;">Export History</button>
+                    <button onclick="switchToManual()" style="background: #ff9800;">Switch to Manual</button>
+                </div>
+            </div>
+            <button onclick="disconnect()" style="margin-top: 15px; background: #dc3545;">Disconnect</button>
+        </div>
+
+        <div class="dialog-overlay" id="receiveDialog">
+            <div class="dialog-box">
+                <div class="dialog-header">Receive Message</div>
+                <div class="input-group">
+                    <label for="encryptedTextInput">Paste Encrypted Text:</label>
+                    <textarea id="encryptedTextInput" placeholder="Paste here..." style="min-height: 120px;"></textarea>
+                </div>
+                <div class="dialog-buttons">
+                    <button onclick="receiveFromPaste()">Decrypt Text</button>
+                    <button onclick="receiveFromFile()">Load File</button>
+                </div>
+                <button onclick="closeReceiveDialog()" style="margin-top: 10px; background: #999;">Cancel</button>
+            </div>
+        </div>
+
+        <div class="dialog-overlay" id="sendDialog">
+            <div class="dialog-box">
+                <div class="dialog-header">Message Ready</div>
+                <div class="input-group">
+                    <label>Encrypted Message:</label>
+                    <textarea id="encryptedOutput" readonly style="min-height: 150px;"></textarea>
+                </div>
+                <div class="dialog-buttons">
+                    <button onclick="copyText('encryptedOutput')">Copy</button>
+                    <button onclick="downloadCurrentMessage()">Download</button>
+                </div>
+                <button onclick="closeSendDialog()" style="margin-top: 10px;">Close</button>
+            </div>
+        </div>
+
+        <div class="dialog-overlay" id="importDialog">
+            <div class="dialog-box">
+                <div class="dialog-header">Import Chat History</div>
+                <div class="input-group">
+                    <label for="importTextInput">Paste Encrypted History:</label>
+                    <textarea id="importTextInput" placeholder="Paste here..." style="min-height: 120px;"></textarea>
+                </div>
+                <div class="dialog-buttons">
+                    <button onclick="importFromPaste()">Import Text</button>
+                    <button onclick="importFromFile()">Load File</button>
+                </div>
+                <button onclick="closeImportDialog()" style="margin-top: 10px; background: #999;">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var mode = 'manual';
+        var pc = null;
+        var dataChannel = null;
+        var username = 'User';
+        var encryptionKey = '';
+        var currentEncryptedMessage = '';
+        var chatHistory = [];
+        var currentMode = null;
+
+        function selectMode(newMode) {
+            mode = newMode;
+            var options = document.querySelectorAll('.mode-option');
+            for (var i = 0; i < options.length; i++) {
+                options[i].classList.remove('selected');
+            }
+            document.getElementById('mode-' + newMode).classList.add('selected');
+            document.getElementById('manualMode').style.display = newMode === 'manual' ? 'block' : 'none';
+            document.getElementById('webrtcMode').style.display = newMode === 'webrtc' ? 'block' : 'none';
+        }
+
+        document.getElementById('stunServer').addEventListener('change', function() {
+            document.getElementById('customStunInput').style.display = this.value === 'custom' ? 'block' : 'none';
+        });
+
+        function generateKey() {
+            var array = new Uint8Array(32);
+            crypto.getRandomValues(array);
+            var key = '';
+            for (var i = 0; i < array.length; i++) {
+                key += array[i].toString(16).padStart(2, '0');
+            }
+            document.getElementById('encryptionKey').value = key;
+        }
+
+        function updateStatus(msg) {
+            document.getElementById('status').textContent = msg;
+        }
+
+        function startManualChat() {
+            username = document.getElementById('username').value || 'User';
+            encryptionKey = document.getElementById('encryptionKey').value;
+            if (!encryptionKey) {
+                alert('Please enter or generate an encryption key');
+                return;
+            }
+            document.getElementById('setupScreen').style.display = 'none';
+            document.getElementById('chatScreen').style.display = 'block';
+            document.getElementById('manualButtons').style.display = 'block';
+            document.getElementById('connectionMode').textContent = 'Manual encrypted mode';
+            updateStatus('Manual Mode Active');
+            currentMode = 'manual';
+            addSystemMessage('Manual chat started');
+        }
+
+        function encryptMessage(text, key) {
+            var encoder = new TextEncoder();
+            var data = encoder.encode(text);
+            var keyData = encoder.encode(key);
+            return crypto.subtle.digest('SHA-256', keyData).then(function(hash) {
+                return crypto.subtle.importKey('raw', hash, {name: 'AES-GCM'}, false, ['encrypt']);
+            }).then(function(cryptoKey) {
+                var iv = crypto.getRandomValues(new Uint8Array(12));
+                return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, cryptoKey, data).then(function(encrypted) {
+                    var combined = new Uint8Array(iv.length + encrypted.byteLength);
+                    combined.set(iv);
+                    combined.set(new Uint8Array(encrypted), iv.length);
+                    var result = '';
+                    for (var i = 0; i < combined.length; i++) {
+                        result += String.fromCharCode(combined[i]);
+                    }
+                    return btoa(result);
+                });
+            });
+        }
+
+        function decryptMessage(encrypted, key) {
+            var encoder = new TextEncoder();
+            var keyData = encoder.encode(key);
+            return crypto.subtle.digest('SHA-256', keyData).then(function(hash) {
+                return crypto.subtle.importKey('raw', hash, {name: 'AES-GCM'}, false, ['decrypt']);
+            }).then(function(cryptoKey) {
+                var binaryString = atob(encrypted);
+                var combined = new Uint8Array(binaryString.length);
+                for (var i = 0; i < binaryString.length; i++) {
+                    combined[i] = binaryString.charCodeAt(i);
+                }
+                var iv = combined.slice(0, 12);
+                var data = combined.slice(12);
+                return crypto.subtle.decrypt({name: 'AES-GCM', iv: iv}, cryptoKey, data).then(function(decrypted) {
+                    return new TextDecoder().decode(decrypted);
+                });
+            }).catch(function(e) {
+                throw new Error('Decryption failed');
+            });
+        }
+
+        function createWebRTCOffer() {
+            username = document.getElementById('username').value || 'User';
+            var config = getWebRTCConfig();
+            pc = new RTCPeerConnection(config);
+            setupPeerConnection();
+            dataChannel = pc.createDataChannel('chat');
+            setupDataChannel();
+            pc.createOffer().then(function(offer) {
+                return pc.setLocalDescription(offer);
+            }).then(function() {
+                return waitForICE();
+            }).then(function() {
+                var offerData = {type: 'offer', sdp: pc.localDescription, username: username};
+                document.getElementById('offerOutput').value = btoa(JSON.stringify(offerData));
+                document.getElementById('webrtcOfferSection').style.display = 'block';
+                updateStatus('Offer created');
+            });
+        }
+
+        function showWebRTCAnswer() {
+            document.getElementById('webrtcAnswerSection').style.display = 'block';
+        }
+
+        function createWebRTCAnswer() {
+            username = document.getElementById('username').value || 'User';
+            var offerText = document.getElementById('offerInput').value;
+            if (!offerText) {
+                alert('Please paste an offer first');
+                return;
+            }
+            try {
+                var offerData = JSON.parse(atob(offerText));
+                var config = getWebRTCConfig();
+                pc = new RTCPeerConnection(config);
+                setupPeerConnection();
+                pc.ondatachannel = function(event) {
+                    dataChannel = event.channel;
+                    setupDataChannel();
+                };
+                pc.setRemoteDescription(offerData.sdp).then(function() {
+                    return pc.createAnswer();
+                }).then(function(answer) {
+                    return pc.setLocalDescription(answer);
+                }).then(function() {
+                    return waitForICE();
+                }).then(function() {
+                    var answerData = {type: 'answer', sdp: pc.localDescription, username: username};
+                    document.getElementById('answerOutput').value = btoa(JSON.stringify(answerData));
+                    document.getElementById('answerOutputSection').style.display = 'block';
+                    updateStatus('Answer created');
+                });
+            } catch (e) {
+                alert('Invalid offer');
+            }
+        }
+
+        function processWebRTCAnswer() {
+            var answerText = document.getElementById('answerInput').value;
+            if (!answerText) {
+                alert('Please paste an answer');
+                return;
+            }
+            try {
+                var answerData = JSON.parse(atob(answerText));
+                pc.setRemoteDescription(answerData.sdp);
+                updateStatus('Connecting...');
+            } catch (e) {
+                alert('Invalid answer');
+            }
+        }
+
+        function getWebRTCConfig() {
+            var stunSelect = document.getElementById('stunServer').value;
+            if (stunSelect === 'none') {
+                return {iceServers: []};
+            } else if (stunSelect === 'custom') {
+                var customUrl = document.getElementById('customStunUrl').value;
+                return {iceServers: customUrl ? [{urls: customUrl}] : []};
+            } else {
+                return {iceServers: [{urls: 'stun:stun.freeswitch.org:3478'}, {urls: 'stun:stun.ekiga.net:3478'}]};
+            }
+        }
+
+        function setupPeerConnection() {
+            pc.oniceconnectionstatechange = function() {
+                updateStatus('ICE: ' + pc.iceConnectionState);
+                if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+                    disconnect();
+                }
+            };
+        }
+
+        function setupDataChannel() {
+            dataChannel.onopen = function() {
+                updateStatus('Connected via WebRTC');
+                document.getElementById('setupScreen').style.display = 'none';
+                document.getElementById('chatScreen').style.display = 'block';
+                document.getElementById('webrtcButtons').style.display = 'block';
+                document.getElementById('manualButtons').style.display = 'none';
+                document.getElementById('connectionMode').textContent = 'WebRTC P2P connection';
+                currentMode = 'webrtc';
+                addSystemMessage('Connected via WebRTC');
+            };
+            dataChannel.onclose = function() {
+                updateStatus('Disconnected');
+                addSystemMessage('Peer disconnected');
+            };
+            dataChannel.onmessage = function(event) {
+                var data = JSON.parse(event.data);
+                addMessage(data.username, data.message, false);
+            };
+        }
+
+        function waitForICE() {
+            return new Promise(function(resolve) {
+                if (pc.iceGatheringState === 'complete') {
+                    resolve();
+                } else {
+                    function checkState() {
+                        if (pc.iceGatheringState === 'complete') {
+                            pc.removeEventListener('icegatheringstatechange', checkState);
+                            resolve();
+                        }
+                    }
+                    pc.addEventListener('icegatheringstatechange', checkState);
+                }
+            });
+        }
+
+        function sendMessage() {
+            var input = document.getElementById('messageInput');
+            var message = input.value.trim();
+            if (!message) return;
+            if (currentMode === 'manual') {
+                encryptMessage(JSON.stringify({
+                    username: username,
+                    message: message,
+                    timestamp: Date.now()
+                }), encryptionKey).then(function(encrypted) {
+                    currentEncryptedMessage = encrypted;
+                    addMessage(username, message, true);
+                    document.getElementById('encryptedOutput').value = currentEncryptedMessage;
+                    document.getElementById('sendDialog').style.display = 'flex';
+                });
+            } else if (dataChannel && dataChannel.readyState === 'open') {
+                var data = {username: username, message: message};
+                dataChannel.send(JSON.stringify(data));
+                addMessage(username, message, true);
+            }
+            input.value = '';
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function showReceiveDialog() {
+            document.getElementById('receiveDialog').style.display = 'flex';
+            document.getElementById('encryptedTextInput').value = '';
+        }
+
+        function closeReceiveDialog() {
+            document.getElementById('receiveDialog').style.display = 'none';
+        }
+
+        function closeSendDialog() {
+            document.getElementById('sendDialog').style.display = 'none';
+        }
+
+        function downloadCurrentMessage() {
+            var blob = new Blob([currentEncryptedMessage], {type: 'text/plain'});
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'encrypted-message.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function receiveFromFile() {
+            var input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.txt';
+            input.onchange = function(e) {
+                var file = e.target.files[0];
+                var reader = new FileReader();
+                reader.onload = function(event) {
+                    processEncryptedMessage(event.target.result);
+                    closeReceiveDialog();
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        }
+
+        function receiveFromPaste() {
+            var text = document.getElementById('encryptedTextInput').value.trim();
+            if (!text) {
+                alert('Please paste an encrypted message');
+                return;
+            }
+            processEncryptedMessage(text);
+            closeReceiveDialog();
+        }
+
+        function processEncryptedMessage(encryptedText) {
+            decryptMessage(encryptedText, encryptionKey).then(function(decrypted) {
+                var data = JSON.parse(decrypted);
+                addMessage(data.username, data.message, false);
+            }).catch(function(err) {
+                alert('Failed to decrypt message');
+            });
+        }
+
+        function exportChatHistory() {
+            if (chatHistory.length === 0) {
+                alert('No chat history to export');
+                return;
+            }
+            var historyData = {
+                version: 1,
+                exportDate: new Date().toISOString(),
+                participants: [],
+                messages: chatHistory
+            };
+            var seen = {};
+            for (var i = 0; i < chatHistory.length; i++) {
+                if (chatHistory[i].username && !seen[chatHistory[i].username]) {
+                    historyData.participants.push(chatHistory[i].username);
+                    seen[chatHistory[i].username] = true;
+                }
+            }
+            encryptMessage(JSON.stringify(historyData), encryptionKey).then(function(encrypted) {
+                var blob = new Blob([encrypted], {type: 'text/plain'});
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                var timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+                a.download = 'chat-history-' + timestamp + '.txt';
+                a.click();
+                URL.revokeObjectURL(url);
+                addSystemMessage('Chat history exported');
+            });
+        }
+
+        function showImportDialog() {
+            document.getElementById('importDialog').style.display = 'flex';
+            document.getElementById('importTextInput').value = '';
+        }
+
+        function closeImportDialog() {
+            document.getElementById('importDialog').style.display = 'none';
+        }
+
+        function importFromFile() {
+            var input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.txt';
+            input.onchange = function(e) {
+                var file = e.target.files[0];
+                var reader = new FileReader();
+                reader.onload = function(event) {
+                    processImportedHistory(event.target.result);
+                    closeImportDialog();
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        }
+
+        function importFromPaste() {
+            var text = document.getElementById('importTextInput').value.trim();
+            if (!text) {
+                alert('Please paste encrypted chat history');
+                return;
+            }
+            processImportedHistory(text);
+            closeImportDialog();
+        }
+
+        function processImportedHistory(encryptedText) {
+            decryptMessage(encryptedText, encryptionKey).then(function(decrypted) {
+                var historyData = JSON.parse(decrypted);
+                if (!historyData.messages || !Array.isArray(historyData.messages)) {
+                    throw new Error('Invalid chat history format');
+                }
+                document.getElementById('messages').innerHTML = '';
+                chatHistory = [];
+                addSystemMessage('Importing ' + historyData.messages.length + ' messages');
+                addSystemMessage('Participants: ' + historyData.participants.join(', '));
+                for (var i = 0; i < historyData.messages.length; i++) {
+                    var msg = historyData.messages[i];
+                    if (msg.type === 'system') {
+                        addSystemMessage(msg.message);
+                    } else {
+                        addMessage(msg.username, msg.message, msg.sent);
+                    }
+                }
+                addSystemMessage('Import complete');
+            }).catch(function(err) {
+                alert('Failed to import chat history');
+            });
+        }
+
+        function addMessage(user, msg, sent) {
+            var messagesDiv = document.getElementById('messages');
+            var messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + (sent ? 'sent' : 'received');
+            messageDiv.innerHTML = '<strong>' + escapeHtml(user) + ':</strong> ' + escapeHtml(msg);
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            chatHistory.push({
+                type: 'message',
+                username: user,
+                message: msg,
+                sent: sent,
+                timestamp: Date.now()
+            });
+        }
+
+        function addSystemMessage(msg) {
+            var messagesDiv = document.getElementById('messages');
+            var messageDiv = document.createElement('div');
+            messageDiv.style.textAlign = 'center';
+            messageDiv.style.color = '#999';
+            messageDiv.style.fontSize = '12px';
+            messageDiv.style.margin = '10px 0';
+            messageDiv.textContent = msg;
+            messagesDiv.appendChild(messageDiv);
+            chatHistory.push({
+                type: 'system',
+                message: msg,
+                timestamp: Date.now()
+            });
+        }
+
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function copyText(elementId) {
+            var element = document.getElementById(elementId);
+            element.select();
+            document.execCommand('copy');
+            alert('Copied to clipboard!');
+        }
+
+        function downloadText(elementId, filename) {
+            var text = document.getElementById(elementId).value;
+            var blob = new Blob([text], {type: 'text/plain'});
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function switchToWebRTC() {
+            alert('Switch to WebRTC mode: exchange offer/answer with peer to establish connection');
+        }
+
+        function switchToManual() {
+            if (dataChannel) {
+                dataChannel.close();
+                dataChannel = null;
+            }
+            if (pc) {
+                pc.close();
+                pc = null;
+            }
+            currentMode = 'manual';
+            document.getElementById('manualButtons').style.display = 'block';
+            document.getElementById('webrtcButtons').style.display = 'none';
+            document.getElementById('connectionMode').textContent = 'Manual encrypted mode';
+            updateStatus('Manual Mode Active');
+            addSystemMessage('Switched to Manual mode');
+        }
+
+        function disconnect() {
+            if (dataChannel) dataChannel.close();
+            if (pc) pc.close();
+            location.reload();
+        }
+    </script>
+</body>
+</html>
